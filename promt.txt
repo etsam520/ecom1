@@ -1,0 +1,12 @@
+i have a firm-expo website whose domain is firmexpo.com that oprates mainly in 
+business events , business summits , expos, and dealership{indexing directory}
+currenly you can access from dev mod in my local system  and database is /Desktop/projects/firm-expo and  DATABASE_URL="mysql://etsam4771:Qwerty%40%23%401234@127.0.0.1:3306/firmexpo" you don't have to 
+do anything with this.
+
+what is goint to be in this project is i want a subdomina project ecom.firmexpo.com
+which will work like 
+sync the delears and make a fully featured ecom application with next js use another database
+but it won't have direct buy button because its a sale of manufaturing products like heavy meterailas and industrial equipments
+so here will be prime delears{on level upper from normal dealership indexing} a interested person will go throug the ecom application
+and select the interested products and those selected products will and 20 delears deals in the selected kind of products will be informed.the shally make reviews for the 
+products and the user will see it the reviews and could make a deal with any of them. 

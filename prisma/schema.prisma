@@ -1,0 +1,398 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  BUYER
+  DEALER
+  ADMIN
+}
+
+enum DealerTier {
+  STANDARD
+  PRIME
+}
+
+enum DealerSource {
+  FIRMEXPO
+  DEMO
+  MANUAL
+}
+
+enum SupplyRange {
+  WORLDWIDE
+  SELECTED_REGION
+}
+
+enum ProductStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum InquiryStatus {
+  OPEN
+  AWARDED
+  CANCELLED
+  CLOSED
+}
+
+enum RecipientStatus {
+  NOTIFIED
+  VIEWED
+  QUOTED
+  DECLINED
+  AWARDED
+  NOT_SELECTED
+}
+
+enum QuoteStatus {
+  SUBMITTED
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum NotificationType {
+  INQUIRY_ASSIGNED
+  QUOTE_RECEIVED
+  QUOTE_REVISED
+  QUOTE_DECLINED
+  DEAL_AWARDED
+  DEAL_LOST
+  MESSAGE_RECEIVED
+  REVIEW_RECEIVED
+}
+
+enum MessageSenderRole {
+  BUYER
+  DEALER
+}
+
+enum EmailStatus {
+  LOGGED
+  SENT
+  FAILED
+}
+
+model User {
+  id           String        @id @default(cuid())
+  email        String        @unique @db.VarChar(191)
+  name         String        @db.VarChar(160)
+  passwordHash String        @db.VarChar(255)
+  role         UserRole      @default(BUYER)
+  company      String        @default("") @db.VarChar(220)
+  phone        String        @default("") @db.VarChar(80)
+  country      String        @default("") @db.VarChar(120)
+  isActive     Boolean       @default(true)
+  dealerId     String?       @unique @db.VarChar(191)
+  dealer       Dealer?       @relation(fields: [dealerId], references: [id], onDelete: SetNull)
+  lastLoginAt  DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  sessions     Session[]
+  inquiries    Inquiry[]
+  reviews      DealerReview[]
+  messages     Message[]
+  notifications Notification[]
+
+  @@index([role])
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique @db.VarChar(64)
+  userId    String   @db.VarChar(191)
+  expiresAt DateTime
+  ipAddress String?  @db.VarChar(45)
+  userAgent String?  @db.VarChar(255)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model Dealer {
+  id             String              @id @default(cuid())
+  source         DealerSource        @default(DEMO)
+  sourceId       String?             @unique @db.VarChar(191)
+  name           String              @db.VarChar(160)
+  companyName    String              @default("") @db.VarChar(220)
+  contactName    String              @default("") @db.VarChar(160)
+  contactRole    String              @default("") @db.VarChar(120)
+  email          String              @default("") @db.VarChar(191)
+  phone          String              @default("") @db.VarChar(80)
+  website        String              @default("") @db.VarChar(2048)
+  address        String              @default("") @db.VarChar(500)
+  description    String              @db.Text
+  brands         Json
+  categories     Json
+  highlights     Json
+  logoUrl        String              @default("") @db.VarChar(2048)
+  coverImageUrl  String              @default("") @db.VarChar(2048)
+  supplyRange    SupplyRange         @default(WORLDWIDE)
+  supplyRegions  Json?
+  visibility     Json?
+  sourceStatus   String              @default("PUBLIC") @db.VarChar(20)
+  isActive       Boolean             @default(true)
+  tier           DealerTier          @default(STANDARD)
+  primeSince     DateTime?
+  ratingAvg      Float               @default(0)
+  ratingCount    Int                 @default(0)
+  sourceCreatedAt DateTime?
+  sourceUpdatedAt DateTime?
+  lastSyncedAt   DateTime?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  user           User?
+  recipients     InquiryRecipient[]
+  quotes         Quote[]
+  reviews        DealerReview[]
+  notifications  Notification[]
+  messages       Message[]
+
+  @@index([isActive])
+  @@index([tier])
+  @@index([source])
+  @@index([name])
+  @@map("dealers")
+}
+
+model Product {
+  id               String          @id @default(cuid())
+  slug             String          @unique @db.VarChar(200)
+  name             String          @db.VarChar(200)
+  category         String          @db.VarChar(120)
+  categorySlug     String          @db.VarChar(140)
+  brand            String          @default("") @db.VarChar(120)
+  shortDescription String          @default("") @db.VarChar(500)
+  description      String          @db.Text
+  specs            Json
+  tags             Json
+  imageUrl         String          @default("") @db.VarChar(2048)
+  moq              Int             @default(1)
+  unit             String          @default("units") @db.VarChar(40)
+  leadTimeDays     Int             @default(14)
+  featured         Boolean         @default(false)
+  status           ProductStatus   @default(PUBLISHED)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  inquiryItems     InquiryItem[]
+
+  @@index([categorySlug])
+  @@index([status])
+  @@index([featured])
+  @@index([brand])
+  @@map("products")
+}
+
+model Inquiry {
+  id                 String             @id @default(cuid())
+  reference          String             @unique @db.VarChar(40)
+  buyerId            String             @db.VarChar(191)
+  buyer              User               @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  title              String             @db.VarChar(240)
+  destinationCountry String             @default("") @db.VarChar(120)
+  destinationCity    String             @default("") @db.VarChar(120)
+  requiredBy         DateTime?
+  budget             String             @default("") @db.VarChar(160)
+  notes              String             @db.Text
+  status             InquiryStatus      @default(OPEN)
+  awardedQuoteId     String?            @unique @db.VarChar(191)
+  awardedQuote       Quote?             @relation("InquiryAwardedQuote", fields: [awardedQuoteId], references: [id], onDelete: SetNull)
+  closedAt           DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  items              InquiryItem[]
+  recipients         InquiryRecipient[]
+  quotes             Quote[]            @relation("InquiryQuotes")
+  messages           Message[]
+  reviews            DealerReview[]
+
+  @@index([buyerId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("inquiries")
+}
+
+model InquiryItem {
+  id            String      @id @default(cuid())
+  inquiryId     String      @db.VarChar(191)
+  productId     String?     @db.VarChar(191)
+  productName   String      @db.VarChar(200)
+  productSlug   String      @db.VarChar(200)
+  category      String      @default("") @db.VarChar(120)
+  categorySlug  String      @default("") @db.VarChar(140)
+  brand         String      @default("") @db.VarChar(120)
+  quantity      Int
+  unit          String      @default("units") @db.VarChar(40)
+  targetPrice   Float?
+  notes         String      @default("") @db.VarChar(500)
+  inquiry       Inquiry     @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+  product       Product?    @relation(fields: [productId], references: [id], onDelete: SetNull)
+  quoteItems    QuoteItem[]
+
+  @@index([inquiryId])
+  @@index([productId])
+  @@map("inquiry_items")
+}
+
+model InquiryRecipient {
+  id            String          @id @default(cuid())
+  inquiryId     String          @db.VarChar(191)
+  dealerId      String          @db.VarChar(191)
+  status        RecipientStatus @default(NOTIFIED)
+  matchScore    Float           @default(0)
+  matchReasons  Json?
+  notifiedAt    DateTime        @default(now())
+  viewedAt      DateTime?
+  respondedAt   DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  inquiry       Inquiry         @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+  dealer        Dealer          @relation(fields: [dealerId], references: [id], onDelete: Cascade)
+
+  @@unique([inquiryId, dealerId])
+  @@index([dealerId, status])
+  @@map("inquiry_recipients")
+}
+
+model Quote {
+  id             String          @id @default(cuid())
+  reference      String          @unique @db.VarChar(40)
+  inquiryId      String          @db.VarChar(191)
+  dealerId       String          @db.VarChar(191)
+  currency       String          @default("USD") @db.VarChar(8)
+  totalAmount    Float
+  leadTimeDays   Int
+  validUntil     DateTime?
+  paymentTerms   String          @default("") @db.VarChar(200)
+  deliveryTerms  String          @default("") @db.VarChar(120)
+  warrantyMonths Int?
+  message        String          @db.Text
+  status         QuoteStatus     @default(SUBMITTED)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  inquiry        Inquiry         @relation("InquiryQuotes", fields: [inquiryId], references: [id], onDelete: Cascade)
+  dealer         Dealer          @relation(fields: [dealerId], references: [id], onDelete: Cascade)
+  items          QuoteItem[]
+  awardedFor     Inquiry?        @relation("InquiryAwardedQuote")
+
+  @@unique([inquiryId, dealerId])
+  @@index([dealerId])
+  @@index([status])
+  @@map("quotes")
+}
+
+model QuoteItem {
+  id            String      @id @default(cuid())
+  quoteId       String      @db.VarChar(191)
+  inquiryItemId String      @db.VarChar(191)
+  unitPrice     Float
+  quantity      Int
+  lineTotal     Float
+  availability  String      @default("In stock") @db.VarChar(80)
+  condition     String      @default("NEW") @db.VarChar(40)
+  remark        String      @default("") @db.VarChar(500)
+  quote         Quote       @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  inquiryItem   InquiryItem @relation(fields: [inquiryItemId], references: [id], onDelete: Cascade)
+
+  @@unique([quoteId, inquiryItemId])
+  @@index([inquiryItemId])
+  @@map("quote_items")
+}
+
+model DealerReview {
+  id        String    @id @default(cuid())
+  dealerId  String    @db.VarChar(191)
+  buyerId   String    @db.VarChar(191)
+  inquiryId String?   @db.VarChar(191)
+  rating    Int
+  title     String    @default("") @db.VarChar(160)
+  comment   String    @db.Text
+  createdAt DateTime  @default(now())
+  dealer    Dealer    @relation(fields: [dealerId], references: [id], onDelete: Cascade)
+  buyer     User      @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  inquiry   Inquiry?  @relation(fields: [inquiryId], references: [id], onDelete: SetNull)
+
+  @@unique([inquiryId, dealerId])
+  @@index([dealerId, createdAt])
+  @@map("dealer_reviews")
+}
+
+model Message {
+  id          String            @id @default(cuid())
+  inquiryId   String            @db.VarChar(191)
+  dealerId    String            @db.VarChar(191)
+  senderRole  MessageSenderRole
+  senderUserId String           @db.VarChar(191)
+  body        String            @db.Text
+  createdAt   DateTime          @default(now())
+  inquiry     Inquiry           @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+  dealer      Dealer            @relation(fields: [dealerId], references: [id], onDelete: Cascade)
+  sender      User              @relation(fields: [senderUserId], references: [id], onDelete: Cascade)
+
+  @@index([inquiryId, dealerId, createdAt])
+  @@index([senderUserId])
+  @@map("messages")
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String?          @db.VarChar(191)
+  dealerId  String?          @db.VarChar(191)
+  type      NotificationType
+  title     String           @db.VarChar(200)
+  body      String           @db.Text
+  link      String           @default("") @db.VarChar(300)
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+  user      User?            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dealer    Dealer?          @relation(fields: [dealerId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@index([dealerId, readAt])
+  @@map("notifications")
+}
+
+model EmailLog {
+  id        String      @id @default(cuid())
+  toEmail   String      @db.VarChar(191)
+  toName    String      @default("") @db.VarChar(160)
+  subject   String      @db.VarChar(240)
+  body      String      @db.Text
+  kind      String      @db.VarChar(60)
+  status    EmailStatus @default(LOGGED)
+  error     String?     @db.Text
+  createdAt DateTime    @default(now())
+  sentAt    DateTime?
+
+  @@index([createdAt])
+  @@index([kind])
+  @@map("email_logs")
+}
+
+model SyncLog {
+  id          String    @id @default(cuid())
+  startedAt   DateTime  @default(now())
+  finishedAt  DateTime?
+  status      String    @db.VarChar(20)
+  source      String    @default("FIRMEXPO") @db.VarChar(40)
+  total       Int       @default(0)
+  created     Int       @default(0)
+  updated     Int       @default(0)
+  deactivated Int       @default(0)
+  skipped     Int       @default(0)
+  message     String    @db.Text
+  triggeredBy String    @default("manual") @db.VarChar(40)
+
+  @@index([startedAt])
+  @@map("sync_logs")
+}
